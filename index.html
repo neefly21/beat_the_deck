@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Beat the Deck</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        #root {
+            width: 100%;
+            min-height: 100vh;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        
+        const SUITS = ['♠', '♥', '♦', '♣'];
+        const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+        const RANK_VALUES = { '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14 };
+
+        const Card = ({ card, isActive, isSelected, onSelect, onGuess, position }) => {
+            const [isHovering, setIsHovering] = useState(false);
+            
+            if (!isActive) {
+                return (
+                    <div className="card card-back">
+                        <div className="card-pattern"></div>
+                    </div>
+                );
+            }
+
+            const isRed = card.suit === '♥' || card.suit === '♦';
+            
+            const handleHigherClick = (e) => {
+                e.stopPropagation();
+                onGuess('higher', position);
+            };
+            
+            const handleLowerClick = (e) => {
+                e.stopPropagation();
+                onGuess('lower', position);
+            };
+
+            return (
+                <div 
+                    className={`card ${isSelected ? 'card-selected' : ''} ${isRed ? 'card-red' : 'card-black'}`}
+                    onMouseEnter={() => !isSelected && setIsHovering(true)}
+                    onMouseLeave={() => setIsHovering(false)}
+                    onClick={() => !isSelected && onSelect(position)}
+                >
+                    {/* Hover buttons - only show when card is selected */}
+                    {isSelected && (
+                        <>
+                            <div className="hover-button hover-higher" onClick={handleHigherClick}>
+                                <div className="hover-arrow">▲</div>
+                                <div className="hover-text">HIGHER</div>
+                            </div>
+                            <div className="hover-button hover-lower" onClick={handleLowerClick}>
+                                <div className="hover-arrow">▼</div>
+                                <div className="hover-text">LOWER</div>
+                            </div>
+                        </>
+                    )}
+                    
+                    {/* Card content */}
+                    <div className="card-corner card-corner-top">
+                        <div className="card-rank">{card.rank}</div>
+                        <div className="card-suit">{card.suit}</div>
+                    </div>
+                    
+                    <div className="card-center">
+                        <div className="card-suit-large">{card.suit}</div>
+                    </div>
+                    
+                    <div className="card-corner card-corner-bottom">
+                        <div className="card-rank">{card.rank}</div>
+                        <div className="card-suit">{card.suit}</div>
+                    </div>
+                </div>
+            );
+        };
+
+        const HigherOrLowerGame = () => {
+            const [deck, setDeck] = useState([]);
+            const [grid, setGrid] = useState([]);
+            const [activeCards, setActiveCards] = useState([]);
+            const [selectedPosition, setSelectedPosition] = useState(null);
+            const [gameOver, setGameOver] = useState(false);
+            const [movesCount, setMovesCount] = useState(0);
+            const [lastResult, setLastResult] = useState(null);
+            const [message, setMessage] = useState('');
+
+            const createDeck = () => {
+                const newDeck = [];
+                for (let suit of SUITS) {
+                    for (let rank of RANKS) {
+                        newDeck.push({ suit, rank, value: RANK_VALUES[rank] });
+                    }
+                }
+                // Shuffle
+                for (let i = newDeck.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [newDeck[i], newDeck[j]] = [newDeck[j], newDeck[i]];
+                }
+                return newDeck;
+            };
+
+            const initializeGame = () => {
+                const newDeck = createDeck();
+                const initialGrid = [];
+                const initialActive = [];
+                
+                for (let i = 0; i < 9; i++) {
+                    initialGrid.push(newDeck.pop());
+                    initialActive.push(true);
+                }
+                
+                setDeck(newDeck);
+                setGrid(initialGrid);
+                setActiveCards(initialActive);
+                setSelectedPosition(null);
+                setGameOver(false);
+                setMovesCount(0);
+                setLastResult(null);
+                setMessage('Select a card to begin!');
+            };
+
+            useEffect(() => {
+                initializeGame();
+            }, []);
+
+            const handleSelectCard = (position) => {
+                if (!activeCards[position] || gameOver) return;
+                setSelectedPosition(position);
+                setLastResult(null);
+                setMessage(`Selected ${grid[position].rank}${grid[position].suit} (Value: ${grid[position].value}). Choose Higher or Lower!`);
+            };
+
+            const handleGuess = (guess, position) => {
+                if (selectedPosition === null || deck.length === 0 || gameOver) return;
+                
+                const currentCard = grid[selectedPosition];
+                const nextCard = deck[0];
+                const newDeck = [...deck.slice(1)];
+                
+                let correct = false;
+                if (guess === 'higher') {
+                    correct = nextCard.value > currentCard.value;
+                } else {
+                    correct = nextCard.value < currentCard.value;
+                }
+                
+                const newMovesCount = movesCount + 1;
+                setMovesCount(newMovesCount);
+                
+                if (correct) {
+                    // Replace the card
+                    const newGrid = [...grid];
+                    newGrid[selectedPosition] = nextCard;
+                    setGrid(newGrid);
+                    setDeck(newDeck);
+                    setSelectedPosition(null);
+                    setLastResult(true);
+                    setMessage(`✅ Correct! ${nextCard.rank}${nextCard.suit} was ${guess} than ${currentCard.rank}${currentCard.suit}`);
+                    
+                    // Check win condition
+                    if (newDeck.length === 0) {
+                        setGameOver(true);
+                        setMessage(`🎉 YOU WIN! Cleared the deck in ${newMovesCount} moves!`);
+                    }
+                } else {
+                    // Turn over the stack
+                    const newActive = [...activeCards];
+                    newActive[selectedPosition] = false;
+                    setActiveCards(newActive);
+                    setDeck(newDeck);
+                    setSelectedPosition(null);
+                    setLastResult(false);
+                    setMessage(`Wrong! ${nextCard.rank}${nextCard.suit} was not ${guess} than ${currentCard.rank}${currentCard.suit}. Stack turned over.`);
+                    
+                    // Check lose condition
+                    if (!newActive.some(active => active)) {
+                        setGameOver(true);
+                        setMessage(`Game Over! All stacks eliminated after ${newMovesCount} moves.`);
+                    }
+                }
+            };
+
+            const activeCount = activeCards.filter(a => a).length;
+
+            return (
+                <div className="game-container">
+                    <style>{`
+                        * {
+                            box-sizing: border-box;
+                            margin: 0;
+                            padding: 0;
+                        }
+                        
+                        .game-container {
+                            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                            max-width: 800px;
+                            margin: 0 auto;
+                            padding: 20px;
+                            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                            min-height: 100vh;
+                        }
+                        
+                        .header {
+                            text-align: center;
+                            color: white;
+                            margin-bottom: 20px;
+                        }
+                        
+                        .title {
+                            font-size: 2.5rem;
+                            margin-bottom: 10px;
+                            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+                        }
+                        
+                        .stats {
+                            display: flex;
+                            justify-content: space-around;
+                            margin-bottom: 20px;
+                            gap: 10px;
+                        }
+                        
+                        .stat-card {
+                            background: white;
+                            padding: 15px 25px;
+                            border-radius: 12px;
+                            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+                            flex: 1;
+                            text-align: center;
+                        }
+                        
+                        .stat-label {
+                            font-size: 0.9rem;
+                            color: #666;
+                            margin-bottom: 5px;
+                        }
+                        
+                        .stat-value {
+                            font-size: 2rem;
+                            font-weight: bold;
+                            color: #10b981;
+                        }
+                        
+                        .message-box {
+                            background: white;
+                            padding: 15px;
+                            border-radius: 12px;
+                            margin-bottom: 20px;
+                            text-align: center;
+                            font-weight: 600;
+                            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+                            min-height: 50px;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                        }
+                        
+                        .grid {
+                            display: grid;
+                            grid-template-columns: repeat(3, 1fr);
+                            gap: 15px;
+                            margin-bottom: 20px;
+                        }
+                        
+                        .card {
+                            aspect-ratio: 5/7;
+                            background: white;
+                            border-radius: 12px;
+                            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+                            cursor: pointer;
+                            transition: all 0.3s ease;
+                            position: relative;
+                            overflow: hidden;
+                            display: flex;
+                            flex-direction: column;
+                            justify-content: space-between;
+                            padding: 12px;
+                        }
+                        
+                        .card:hover:not(.card-selected):not(.card-back) {
+                            transform: translateY(-8px) scale(1.05);
+                            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+                        }
+                        
+                        .card-selected {
+                            animation: pulse 2s ease-in-out infinite;
+                            border: 4px solid #10b981;
+                            box-shadow: 0 0 20px rgba(16, 185, 129, 0.6);
+                        }
+                        
+                        @keyframes pulse {
+                            0%, 100% { 
+                                transform: scale(1);
+                            }
+                            50% { 
+                                transform: scale(1.03);
+                            }
+                        }
+                        
+                        .card-back {
+                            background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+                            cursor: not-allowed;
+                            opacity: 0.6;
+                        }
+                        
+                        .card-pattern {
+                            width: 100%;
+                            height: 100%;
+                            background-image: radial-gradient(circle, rgba(255,255,255,0.2) 1px, transparent 1px);
+                            background-size: 20px 20px;
+                        }
+                        
+                        .card-red {
+                            color: #dc2626;
+                        }
+                        
+                        .card-black {
+                            color: #111827;
+                        }
+                        
+                        .card-corner {
+                            display: flex;
+                            flex-direction: column;
+                            align-items: center;
+                            line-height: 1;
+                        }
+                        
+                        .card-corner-bottom {
+                            transform: rotate(180deg);
+                        }
+                        
+                        .card-rank {
+                            font-size: 1.2rem;
+                            font-weight: bold;
+                        }
+                        
+                        .card-suit {
+                            font-size: 1.4rem;
+                        }
+                        
+                        .card-center {
+                            flex: 1;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                        }
+                        
+                        .card-suit-large {
+                            font-size: 4rem;
+                            opacity: 0.9;
+                        }
+                        
+                        .hover-button {
+                            position: absolute;
+                            left: 50%;
+                            transform: translateX(-50%);
+                            width: 80%;
+                            padding: 8px;
+                            border-radius: 8px;
+                            text-align: center;
+                            font-weight: bold;
+                            font-size: 0.85rem;
+                            cursor: pointer;
+                            transition: all 0.2s ease;
+                            z-index: 10;
+                            animation: fadeIn 0.3s ease;
+                        }
+                        
+                        @keyframes fadeIn {
+                            from { opacity: 0; transform: translateX(-50%) scale(0.9); }
+                            to { opacity: 1; transform: translateX(-50%) scale(1); }
+                        }
+                        
+                        .hover-higher {
+                            top: 8px;
+                            background: rgba(16, 185, 129, 0.95);
+                            color: white;
+                        }
+                        
+                        .hover-higher:hover {
+                            background: rgba(5, 150, 105, 1);
+                            transform: translateX(-50%) scale(1.05);
+                        }
+                        
+                        .hover-lower {
+                            bottom: 8px;
+                            background: rgba(239, 68, 68, 0.95);
+                            color: white;
+                        }
+                        
+                        .hover-lower:hover {
+                            background: rgba(220, 38, 38, 1);
+                            transform: translateX(-50%) scale(1.05);
+                        }
+                        
+                        .hover-arrow {
+                            font-size: 1.2rem;
+                            margin-bottom: 2px;
+                        }
+                        
+                        .hover-text {
+                            font-size: 0.75rem;
+                            letter-spacing: 1px;
+                        }
+                        
+                        .restart-button {
+                            width: 100%;
+                            padding: 15px;
+                            background: #10b981;
+                            color: white;
+                            border: none;
+                            border-radius: 12px;
+                            font-size: 1.2rem;
+                            font-weight: bold;
+                            cursor: pointer;
+                            transition: all 0.3s ease;
+                            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+                        }
+                        
+                        .restart-button:hover {
+                            background: #059669;
+                            transform: translateY(-2px);
+                            box-shadow: 0 6px 12px rgba(0,0,0,0.2);
+                        }
+                        
+                        .instructions {
+                            background: rgba(255,255,255,0.95);
+                            padding: 15px;
+                            border-radius: 12px;
+                            margin-bottom: 20px;
+                            font-size: 0.9rem;
+                            line-height: 1.6;
+                        }
+                        
+                        .instructions strong {
+                            color: #667eea;
+                        }
+                        
+                        @media (max-width: 600px) {
+                            .title {
+                                font-size: 1.8rem;
+                            }
+                            
+                            .stat-card {
+                                padding: 10px 15px;
+                            }
+                            
+                            .stat-value {
+                                font-size: 1.5rem;
+                            }
+                            
+                            .card-suit-large {
+                                font-size: 3rem;
+                            }
+                            
+                            .grid {
+                                gap: 10px;
+                            }
+                        }
+                    `}</style>
+                    
+                    <div className="header">
+                        <h1 className="title">Beat the Deck</h1>
+                    </div>
+                    
+                    <div className="instructions">
+                        <strong>How to Play:</strong> Click any card to select it (green glow). 
+                        Then click <strong style={{color: '#10b981'}}>HIGHER ▲</strong> or <strong style={{color: '#ef4444'}}>LOWER ▼</strong> buttons that appear on the card to make your guess. 
+                        Clear all cards in the deck to win!
+                    </div>
+                    
+                    <div className="stats">
+                        <div className="stat-card">
+                            <div className="stat-label">Cards Left</div>
+                            <div className="stat-value">{deck.length}</div>
+                        </div>
+                    </div>
+                    
+                    <div className="message-box">
+                        {message}
+                    </div>
+                    
+                    <div className="grid">
+                        {grid.map((card, index) => (
+                            <Card
+                                key={index}
+                                card={card}
+                                isActive={activeCards[index]}
+                                isSelected={selectedPosition === index}
+                                onSelect={handleSelectCard}
+                                onGuess={handleGuess}
+                                position={index}
+                            />
+                        ))}
+                    </div>
+                    
+                    {gameOver && (
+                        <button className="restart-button" onClick={initializeGame}>
+                            Play Again
+                        </button>
+                    )}
+                </div>
+            );
+        };
+
+        // Render the app
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<HigherOrLowerGame />);
+    </script>
+</body>
+</html>
